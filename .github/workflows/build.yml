@@ -200,15 +200,31 @@ jobs:
           echo "Dossier trouve : $RELEASE_DIR"
           mkdir -p dist
           cp -r "$RELEASE_DIR"/* dist/
+          # Bibliotheques d'execution Visual C++. Sur un PC ou le
+          # redistribuable Microsoft n'est pas installe, l'executable refuse
+          # de demarrer sans elles. Les poser a cote de l'exe est la methode
+          # que recommande la documentation Flutter.
+          for dll in msvcp140.dll vcruntime140.dll vcruntime140_1.dll; do
+            if [ -f "/c/Windows/System32/$dll" ]; then
+              cp "/c/Windows/System32/$dll" dist/
+              echo "Joint : $dll"
+            else
+              echo "Absent du runner : $dll"
+            fi
+          done
           cat > dist/LISEZMOI.txt <<'TXT'
           BTC Miner Fun - version Windows
           ================================
 
-          Lancement : double-clique sur BTCMinerFun.exe
+          Version portable : double-clique sur BTCMinerFun.exe.
 
           Garde tous les fichiers du dossier ensemble : l'executable a besoin
           des DLL et du dossier data qui l'accompagnent. Tu peux deplacer le
           dossier entier ou l'on veut, mais pas l'executable tout seul.
+
+          Pour une installation classique (menu Demarrer, raccourci, mises a
+          jour par-dessus, desinstallation depuis les Parametres), prends
+          plutot l'artifact BTCMinerFun-windows-installateur.
 
           Raccourcis clavier
           ------------------
@@ -234,4 +250,38 @@ jobs:
         with:
           name: BTCMinerFun-windows
           path: dist/**
+          if-no-files-found: error
+
+      # Installateur : un seul fichier a telecharger, qui installe sans droits
+      # administrateur, cree les raccourcis et remplace proprement une
+      # version precedente. PowerShell plutot que bash ici : Git Bash
+      # reecrit les arguments commencant par / (ceux d'ISCC) en chemins.
+      - name: Construire l'installateur
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            Write-Host "Inno Setup absent du runner : installation."
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) { throw "ISCC introuvable apres installation." }
+
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9.]+)').Matches[0].Groups[1].Value
+          $icone = Join-Path $PWD 'windows\runner\resources\app_icon.ico'
+          $options = @(
+            "/DAppVersion=$version",
+            "/DDistDir=$(Join-Path $PWD 'dist')",
+            "/DOutputDir=$(Join-Path $PWD 'installateur')"
+          )
+          if (Test-Path $icone) { $options += "/DIconFile=$icone" }
+
+          Write-Host "Version $version"
+          & $iscc @options 'tool\windows\installer.iss'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem installateur
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BTCMinerFun-windows-installateur
+          path: installateur/*.exe
           if-no-files-found: error

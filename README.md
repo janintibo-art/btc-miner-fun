@@ -74,6 +74,12 @@ regenere a chaque compilation avec `flutter create`.
 Sur Android, autorise l'installation depuis une source inconnue pour ton
 gestionnaire de fichiers.
 
+## Installateur Windows
+
+La CI produit un installateur `.exe` : installation sans droits administrateur,
+raccourcis, mises a jour par-dessus et desinstallation propre. Voir
+`docs/INSTALLATEUR_WINDOWS.md`.
+
 ## Signature de l'APK
 
 Sans cle, chaque compilation produit une signature differente et Android exige
